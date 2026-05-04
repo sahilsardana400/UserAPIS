@@ -2,10 +2,11 @@ import type { Response,Request } from 'express';
 import type { AuthRequest } from '../middleware/auth.middleware.js';
 import User from '../models/user.model.js';
 import logger from '../utils/logger.js';
+import redisClient from '../config/redis.js';
 
-logger.info("Normal info");
-logger.warn("Something suspicious");
-logger.error("Something broke");
+// logger.info("Normal info");
+// logger.warn("Something suspicious");
+// logger.error("Something broke");
 
 export const getProfile = async (req: AuthRequest, res: Response) => {
   res.json({
@@ -29,6 +30,11 @@ export const updateProfile = async (req: AuthRequest, res: Response) => {
     // image handling (optional)
     if (req.file) {
       user.profileImage = req.file.path; // store path
+    }
+
+    const keys = await redisClient.keys("users:*");
+    if (keys.length) {
+      await redisClient.del(keys);
     }
 
     const updatedUser = await user.save();
@@ -55,6 +61,11 @@ export const deleteProfile = async (req: AuthRequest, res: Response) => {
 
     await user.deleteOne();
 
+    const keys = await redisClient.keys("users:*");
+    if (keys.length) {
+      await redisClient.del(keys);
+    }
+
     res.json({
       message: "User deleted successfully"
     });
@@ -72,9 +83,19 @@ export const getUsers = async (req: Request, res: Response) => {
     const limit = Number(req.query.limit) || 5;
     const search = (req.query.search as string) || "";
 
+     // 🔑 Dynamic cache key
+    const cacheKey = `users:${page}:${limit}:${search}`;
+     // 1. Check Redis
+    const cachedData = await redisClient.get(cacheKey);
+    if(cachedData) {
+      logger.info(`Cache hit for key: ${cacheKey}`);
+      return res.json(JSON.parse(cachedData));
+    }
+
+
+    logger.info(`Data from DB`);
     // skip calculation
     const skip = (page - 1) * limit;
-
     // search filter
     const searchFilter = search
       ? {
@@ -91,8 +112,7 @@ export const getUsers = async (req: Request, res: Response) => {
 
     // total count
     const total = await User.countDocuments(searchFilter);
-
-    res.json({
+    const responseData = {
       success: true,
       data: users,
       pagination: {
@@ -101,8 +121,13 @@ export const getUsers = async (req: Request, res: Response) => {
         limit,
         totalPages: Math.ceil(total / limit)
       }
+    };
+    
+    // 2. Store in Redis (60 sec expiry)
+    await redisClient.set(cacheKey, JSON.stringify(responseData), {
+      EX: 60
     });
-
+    res.json(responseData);
   } catch (error) {
     res.status(500).json({
       success: false,
