@@ -5,6 +5,7 @@ import { connectRedis } from './config/redis.js';
 
 import { swaggerSpec } from './config/swagger.js';
 import swaggerUi from 'swagger-ui-express';
+import { serverAdapter } from "./config/queueDashboard.js";
 
 // Load environment variables
 dotenv.config();
@@ -26,6 +27,8 @@ const startServer = async () => {
     });
 
     app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+
+    app.use("/admin/queues", serverAdapter.getRouter());
 
   } catch (error) {
     console.error("❌ Server startup error:", error);

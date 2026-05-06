@@ -124,9 +124,7 @@ export const getUsers = async (req: Request, res: Response) => {
     };
     
     // 2. Store in Redis (60 sec expiry)
-    await redisClient.set(cacheKey, JSON.stringify(responseData), {
-      EX: 60
-    });
+    await redisClient.set(cacheKey, JSON.stringify(responseData),"EX",60);
     res.json(responseData);
   } catch (error) {
     res.status(500).json({

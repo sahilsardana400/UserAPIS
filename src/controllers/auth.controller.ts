@@ -2,6 +2,8 @@ import type { Request, Response } from 'express';
 import bcrypt from 'bcrypt';
 import User from '../models/user.model.js';
 import jwt from 'jsonwebtoken';
+import { emailQueue } from "../queues/email.queue.js";
+import { Job } from 'bullmq';
 
 export const signup = async (req: Request, res: Response) => {
   try {
@@ -31,6 +33,25 @@ export const signup = async (req: Request, res: Response) => {
       name: user.name,
       email: user.email
     };
+
+    const job = await emailQueue.add("sendWelcomeEmail", 
+        {
+          email: user.email,
+          name: user.name
+        },
+        {
+          attempts: 3, // retry 3 times
+          backoff: {
+            type: "exponential",
+            delay: 2000 // 2 sec → 4 sec → 8 sec
+          },
+          removeOnComplete: true,
+          removeOnFail: false
+        }
+    );
+
+
+    console.log('✅ Welcome email job added to queue for:', user.email, job.id);
 
     res.status(201).json({
       message: "User created successfully",

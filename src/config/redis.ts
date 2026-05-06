@@ -1,10 +1,11 @@
-import { createClient } from "redis";
+import { Redis } from "ioredis";
 
-const redisClient = createClient({
-  url: process.env.REDIS_URL || "redis://localhost:6379"
+const redisClient = new Redis({
+  host: "127.0.0.1",
+  port: 6379,
+  maxRetriesPerRequest: null
 });
 
-// Events
 redisClient.on("connect", () => {
   console.log("✅ Redis connected");
 });
@@ -13,16 +14,10 @@ redisClient.on("error", (err) => {
   console.error("❌ Redis error:", err);
 });
 
-// Connect function (IMPORTANT for TS + ESM)
 export const connectRedis = async () => {
   try {
-    if (!redisClient.isOpen) {
-      await redisClient.connect();
-    }
-
     const pong = await redisClient.ping();
     console.log("📡 Redis Ping:", pong);
-
   } catch (error) {
     console.error("❌ Redis connection failed:", error);
   }
